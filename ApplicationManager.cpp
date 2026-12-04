@@ -97,6 +97,19 @@ bool ApplicationManager::readInteractiveSettings(Settings& settings) const
 
     while (true)
     {
+        std::cout << "Enter line frequency (1-30): ";
+
+        if (!std::getline(std::cin, input))
+            return false;
+
+        if (parseInteger(input, 1, 30, settings.frequency))
+            break;
+
+        std::cout << "Invalid frequency. Try again.\n";
+    }
+
+    while (true)
+    {
         std::cout << "Enter speed (1-30): ";
 
         if (!std::getline(std::cin, input))
@@ -152,16 +165,19 @@ bool ApplicationManager::parseCommandLine(
     char* arguments[],
     Settings& settings) const
 {
-    if (argumentCount != 4)
+    if (argumentCount != 5)
         return false;
 
-    if (!parseInteger(arguments[1], 1, 30, settings.speed))
+    if (!parseInteger(arguments[1], 1, 30, settings.frequency))
         return false;
 
-    if (!parseInteger(arguments[2], 1, 30, settings.lineLength))
+    if (!parseInteger(arguments[2], 1, 30, settings.speed))
         return false;
 
-    std::string answer = arguments[3];
+    if (!parseInteger(arguments[3], 1, 30, settings.lineLength))
+        return false;
+
+    std::string answer = arguments[4];
 
     if (answer.size() != 1)
         return false;
@@ -183,14 +199,15 @@ void ApplicationManager::showHelp()
     std::cout
         << "Matrix - Command Line Help\n\n"
         << "Usage:\n"
-        << "  lab1_cpp.exe <speed> <length> <Y/N>\n\n"
+        << "  lab2_cpp.exe <frequency> <speed> <length> <Y/N>\n\n"
         << "Parameters:\n"
+        << "  speed  - Lines frequency (1-30)\n"
         << "  speed  - Line speed (1-30)\n"
         << "  length - Line length (1-30)\n"
         << "  Y/N    - Enable or disable epilepsy mode\n\n"
         << "Examples:\n"
-        << "  lab1_cpp.exe 23 8 Y\n"
-        << "  lab1_cpp.exe 10 15 N\n\n"
+        << "  lab1_cpp.exe 3 23 8 Y\n"
+        << "  lab1_cpp.exe 5 10 15 N\n\n"
         << "Help:\n"
         << "  lab1_cpp.exe --help\n"
         << "  lab1_cpp.exe /?\n";

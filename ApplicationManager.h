@@ -13,6 +13,7 @@ private:
     // Stores application settings.
     struct Settings
     {
+        int frequency;
         int speed;
         int lineLength;
         bool epilepsyMode;
