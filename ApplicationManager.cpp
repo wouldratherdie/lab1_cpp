@@ -11,6 +11,8 @@
 #include <iostream>
 #include <sstream>
 #include <cctype>
+#include <algorithm>
+#include <vector>
 
 namespace
 {
@@ -199,9 +201,9 @@ void ApplicationManager::showHelp()
     std::cout
         << "Matrix - Command Line Help\n\n"
         << "Usage:\n"
-        << "  lab2_cpp.exe <frequency> <speed> <length> <Y/N>\n\n"
+        << "  lab1_cpp.exe <frequency> <speed> <length> <Y/N>\n\n"
         << "Parameters:\n"
-        << "  speed  - Lines frequency (1-30)\n"
+        << "  frequency - Line frequency (1-30)\n"
         << "  speed  - Line speed (1-30)\n"
         << "  length - Line length (1-30)\n"
         << "  Y/N    - Enable or disable epilepsy mode\n\n"
@@ -212,6 +214,7 @@ void ApplicationManager::showHelp()
         << "  lab1_cpp.exe --help\n"
         << "  lab1_cpp.exe /?\n";
 }
+
 
 bool ApplicationManager::runAnimation(const Settings& settings) const
 {
@@ -237,18 +240,30 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         0, windowWidth - 1
     );
 
-    std::unique_ptr<Line> line;
+    // Stores all currently active lines.
+    std::vector<std::unique_ptr<Line>> lines;
 
+    // Determines how often each line moves.
     const auto stepDuration =
         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(1.0 / settings.speed)
         );
 
+    // Determines how often new lines appear.
+    const auto spawnInterval =
+        std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+            std::chrono::duration<double>(1.0 / settings.frequency)
+        );
+
     auto nextStep = std::chrono::steady_clock::now();
+    auto nextSpawn = nextStep;
 
     while (!_kbhit())
     {
-        if (!line || line->isFinished())
+        const auto currentTime = std::chrono::steady_clock::now();
+
+        // Creates a new line when its scheduled time arrives.
+        if (currentTime >= nextSpawn)
         {
             int xPosition = xDistribution(generator);
 
@@ -256,23 +271,56 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 settings.epilepsyMode, generator
             );
 
-            line = std::make_unique<Line>(
+            lines.push_back(std::make_unique<Line>(
                 xPosition,
                 settings.lineLength,
                 windowHeight,
                 color
-            );
+            ));
+
+            nextSpawn += spawnInterval;
         }
 
-        line->advance();
+        // Advances all active lines independently.
+        if (currentTime >= nextStep)
+        {
+            for (const auto& line : lines)
+            {
+                line->advance();
+            }
 
-        nextStep += stepDuration;
-        std::this_thread::sleep_until(nextStep);
+            // Removes lines that have completely left the screen.
+            lines.erase(
+                std::remove_if(
+                    lines.begin(),
+                    lines.end(),
+                    [](const std::unique_ptr<Line>& line)
+                    {
+                        return line->isFinished();
+                    }
+                ),
+                lines.end()
+            );
+
+            nextStep += stepDuration;
+        }
+
+        // Waits for the next event while regularly checking the keyboard.
+        const auto nextEvent = std::min(nextSpawn, nextStep);
+
+        const auto keyboardCheckTime =
+            std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(10);
+
+        std::this_thread::sleep_until(
+            std::min(nextEvent, keyboardCheckTime)
+        );
     }
 
     _getch();
 
-    line.reset();
+    // Releases all remaining lines.
+    lines.clear();
 
     ConsoleUtils::clearScreen();
     ConsoleUtils::setTextColor(SymbolColor::Green);
