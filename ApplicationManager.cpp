@@ -13,6 +13,7 @@
 #include <cctype>
 #include <algorithm>
 #include <vector>
+#include <cstddef>
 
 namespace
 {
@@ -249,22 +250,62 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             std::chrono::duration<double>(1.0 / settings.speed)
         );
 
-    // Determines how often new lines appear.
-    const auto spawnInterval =
-        std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-            std::chrono::duration<double>(1.0 / settings.frequency)
-        );
 
-    auto nextStep = std::chrono::steady_clock::now();
-    auto nextSpawn = nextStep;
+    using Clock = std::chrono::steady_clock;
+
+    // Stores the scheduled appearance times for one second.
+    std::vector<Clock::time_point> spawnTimes;
+
+    // Generates random appearance moments from 0 to 1000 milliseconds.
+    std::uniform_int_distribution<int> spawnDelayDistribution(0, 1000);
+
+    auto scheduleStart = Clock::now();
+    auto nextStep = scheduleStart;
+
+    // Generates and sorts the appearance schedule for one second.
+    auto generateSpawnSchedule = [&]()
+        {
+            spawnTimes.clear();
+
+            for (int lineIndex = 0; lineIndex < settings.frequency; ++lineIndex)
+            {
+                const auto delay = std::chrono::milliseconds(
+                    spawnDelayDistribution(generator)
+                );
+
+                spawnTimes.push_back(scheduleStart + delay);
+            }
+
+            std::sort(spawnTimes.begin(), spawnTimes.end());
+        };
+
+    // Generates the initial schedule.
+    generateSpawnSchedule();
+
+    std::size_t nextSpawnIndex = 0;
+
+
 
     while (!_kbhit())
     {
-        const auto currentTime = std::chrono::steady_clock::now();
+        const auto currentTime = Clock::now();
 
-        // Creates a new line when its scheduled time arrives.
-        if (currentTime >= nextSpawn)
+        // Processes all scheduled lines whose appearance time has arrived.
+        while (true)
         {
+            // Starts a new one-second scheduling period.
+            if (nextSpawnIndex == spawnTimes.size())
+            {
+                scheduleStart += std::chrono::seconds(1);
+                generateSpawnSchedule();
+                nextSpawnIndex = 0;
+            }
+
+            // Waits until the next scheduled appearance moment.
+            if (currentTime < spawnTimes[nextSpawnIndex])
+                break;
+
+            // Creates a new line.
             int xPosition = xDistribution(generator);
 
             SymbolColor color = selectLineColor(
@@ -278,10 +319,10 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 color
             ));
 
-            nextSpawn += spawnInterval;
+            ++nextSpawnIndex;
         }
 
-        // Advances all active lines independently.
+        // Advances all active lines according to the movement speed.
         if (currentTime >= nextStep)
         {
             for (const auto& line : lines)
@@ -305,17 +346,19 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             nextStep += stepDuration;
         }
 
-        // Waits for the next event while regularly checking the keyboard.
+        // Determines the next scheduled event.
+        const auto nextSpawn = spawnTimes[nextSpawnIndex];
         const auto nextEvent = std::min(nextSpawn, nextStep);
 
+        // Checks the keyboard at least every 10 milliseconds.
         const auto keyboardCheckTime =
-            std::chrono::steady_clock::now() +
-            std::chrono::milliseconds(10);
+            Clock::now() + std::chrono::milliseconds(10);
 
         std::this_thread::sleep_until(
             std::min(nextEvent, keyboardCheckTime)
         );
     }
+
 
     _getch();
 
