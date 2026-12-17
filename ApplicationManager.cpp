@@ -296,47 +296,52 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
     if (!ConsoleUtils::setCursorVisible(false))
         return false;
 
+    using Clock = std::chrono::steady_clock;
+
+    // Stores an explosion and its next expansion time.
+    struct ActiveExplosion
+    {
+        std::unique_ptr<Explosion> explosion;
+        Clock::time_point nextStep;
+    };
+
     std::mt19937 generator(std::random_device{}());
 
     std::uniform_int_distribution<int> xDistribution(
         0, windowWidth - 1
     );
 
-    // Determines whether a line explodes.
     std::uniform_int_distribution<int> probabilityDistribution(
         1, 1000
     );
 
-    // Generates a random final explosion radius.
     std::uniform_int_distribution<int> radiusDistribution(
         settings.minExplosionRadius,
         settings.maxExplosionRadius
     );
 
-    // Stores all currently active lines.
+    // Stores active lines and explosions.
     std::vector<std::unique_ptr<Line>> lines;
+    std::vector<ActiveExplosion> explosions;
 
-    // Stores all currently active explosions.
-    std::vector<std::unique_ptr<Explosion>> explosions;
-
-    // Determines how often each line moves.
+    // Determines the line movement interval.
     const auto stepDuration =
-        std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        std::chrono::duration_cast<Clock::duration>(
             std::chrono::duration<double>(1.0 / settings.speed)
         );
 
-    using Clock = std::chrono::steady_clock;
+    // Determines the explosion expansion interval.
+    const auto explosionStepDuration =
+        std::chrono::milliseconds(500);
 
-    // Stores the scheduled appearance times for one second.
     std::vector<Clock::time_point> spawnTimes;
 
-    // Generates random appearance moments.
     std::uniform_int_distribution<int> spawnDelayDistribution(0, 1000);
 
     auto scheduleStart = Clock::now();
-    auto nextStep = scheduleStart;
+    auto nextLineStep = scheduleStart;
 
-    // Generates and sorts the appearance schedule for one second.
+    // Generates the appearance schedule for one second.
     auto generateSpawnSchedule = [&]()
         {
             spawnTimes.clear();
@@ -353,16 +358,34 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             std::sort(spawnTimes.begin(), spawnTimes.end());
         };
 
-    // Erases a figure.
-    const auto eraseFigure = [](const auto& figure)
+    // Performs an operation on every active figure.
+    const auto processFigures = [&](const auto& operation)
         {
-            return figure->erase();
+            for (const auto& line : lines)
+            {
+                if (!operation(*line))
+                    return false;
+            }
+
+            for (const auto& activeExplosion : explosions)
+            {
+                if (!operation(*activeExplosion.explosion))
+                    return false;
+            }
+
+            return true;
+        };
+
+    // Erases a figure.
+    const auto eraseFigure = [](const Figure& figure)
+        {
+            return figure.erase();
         };
 
     // Draws a figure.
-    const auto drawFigure = [](const auto& figure)
+    const auto drawFigure = [](const Figure& figure)
         {
-            return figure->draw();
+            return figure.draw();
         };
 
     generateSpawnSchedule();
@@ -404,22 +427,40 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             ++nextSpawnIndex;
         }
 
-        // Updates all active figures.
-        if (currentTime >= nextStep)
+        // Checks whether the lines should move.
+        const bool lineStepDue = currentTime >= nextLineStep;
+
+        // Checks whether any explosion should expand.
+        const bool explosionStepDue = std::any_of(
+            explosions.begin(),
+            explosions.end(),
+            [currentTime](const ActiveExplosion& activeExplosion)
+            {
+                return currentTime >= activeExplosion.nextStep;
+            }
+        );
+
+        // Updates figures only when an event is due.
+        if (lineStepDue || explosionStepDue)
         {
             // Erases previous positions of all figures.
-            if (!std::all_of(lines.begin(), lines.end(), eraseFigure) ||
-                !std::all_of(explosions.begin(), explosions.end(),
-                    eraseFigure))
+            if (!processFigures(eraseFigure))
             {
                 animationSucceeded = false;
                 break;
             }
 
-            // Advances existing explosions.
-            for (const auto& explosion : explosions)
+            // Advances explosions independently of line movement.
+            for (auto& activeExplosion : explosions)
             {
-                explosion->advance();
+                while (currentTime >= activeExplosion.nextStep &&
+                    !activeExplosion.explosion->isFinished())
+                {
+                    activeExplosion.explosion->advance();
+
+                    activeExplosion.nextStep +=
+                        explosionStepDuration;
+                }
             }
 
             // Removes finished explosions.
@@ -427,73 +468,86 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 std::remove_if(
                     explosions.begin(),
                     explosions.end(),
-                    [](const std::unique_ptr<Explosion>& explosion)
+                    [](const ActiveExplosion& activeExplosion)
                     {
-                        return explosion->isFinished();
+                        return activeExplosion.explosion->isFinished();
                     }
                 ),
                 explosions.end()
             );
 
-            // Advances lines and creates new explosions.
-            for (const auto& line : lines)
+            // Advances lines only when their movement is scheduled.
+            if (lineStepDue)
             {
-                line->advance();
-
-                if (line->isFinished())
-                    continue;
-
-                // Checks the explosion probability.
-                if (probabilityDistribution(generator) <=
-                    settings.explosionProbability)
+                for (const auto& line : lines)
                 {
-                    int explosionRadius =
-                        radiusDistribution(generator);
+                    line->advance();
 
-                    // Creates an explosion at the line head.
-                    explosions.push_back(
-                        std::make_unique<Explosion>(
-                            line->getHeadX(),
-                            line->getHeadY(),
-                            explosionRadius,
-                            windowWidth,
-                            windowHeight
-                        )
-                    );
+                    if (line->isFinished())
+                        continue;
 
-                    // Reduces the line length.
-                    line->shrink();
+                    // Checks the explosion probability.
+                    if (probabilityDistribution(generator) <=
+                        settings.explosionProbability)
+                    {
+                        int explosionRadius =
+                            radiusDistribution(generator);
+
+                        // Creates an explosion with its own timer.
+                        explosions.push_back({
+                            std::make_unique<Explosion>(
+                                line->getHeadX(),
+                                line->getHeadY(),
+                                explosionRadius,
+                                windowWidth,
+                                windowHeight
+                            ),
+                            Clock::now() + explosionStepDuration
+                            });
+
+                        // Reduces the line length.
+                        line->shrink();
+                    }
                 }
+
+                // Removes finished lines.
+                lines.erase(
+                    std::remove_if(
+                        lines.begin(),
+                        lines.end(),
+                        [](const std::unique_ptr<Line>& line)
+                        {
+                            return line->isFinished();
+                        }
+                    ),
+                    lines.end()
+                );
+
+                nextLineStep += stepDuration;
             }
 
-            // Removes finished lines.
-            lines.erase(
-                std::remove_if(
-                    lines.begin(),
-                    lines.end(),
-                    [](const std::unique_ptr<Line>& line)
-                    {
-                        return line->isFinished();
-                    }
-                ),
-                lines.end()
-            );
-
             // Draws all active figures.
-            if (!std::all_of(lines.begin(), lines.end(), drawFigure) ||
-                !std::all_of(explosions.begin(), explosions.end(),
-                    drawFigure))
+            if (!processFigures(drawFigure))
             {
                 animationSucceeded = false;
                 break;
             }
-
-            nextStep += stepDuration;
         }
 
         // Determines the next scheduled event.
-        const auto nextSpawn = spawnTimes[nextSpawnIndex];
-        const auto nextEvent = std::min(nextSpawn, nextStep);
+        auto nextEvent = std::min(
+            spawnTimes[nextSpawnIndex],
+            nextLineStep
+        );
+
+        // Takes all explosion timers into account.
+        for (const auto& activeExplosion : explosions)
+        {
+            nextEvent = std::min(
+                nextEvent,
+                activeExplosion.nextStep
+            );
+        }
 
         // Checks the keyboard at least every 10 milliseconds.
         const auto keyboardCheckTime =
