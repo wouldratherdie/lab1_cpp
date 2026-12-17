@@ -22,10 +22,20 @@ public:
     // Erases the line.
     bool erase() const override;
 
-    // Checks whether the line has left the screen.
+    // Checks whether the line is finished.
     bool isFinished() const;
 
+    // Returns the horizontal position of the line head.
+    int getHeadX() const;
+
+    // Returns the vertical position of the line head.
+    int getHeadY() const;
+
+    // Reduces the line length by one symbol.
+    void shrink();
+
 private:
+    // Generates a random printable character.
     static char generateRandomCharacter();
 
     // Returns the current tail position.

@@ -98,3 +98,36 @@ bool Line::isFinished() const
 {
     return finished;
 }
+
+int Line::getHeadX() const
+{
+    return xPosition;
+}
+
+int Line::getHeadY() const
+{
+    return currentY;
+}
+
+void Line::shrink()
+{
+    if (finished)
+        return;
+
+    --lineLength;
+
+    // Removes symbols exceeding the new line length.
+    while (symbols.size() >
+        static_cast<std::size_t>(lineLength))
+    {
+        symbols.pop_front();
+    }
+
+    // Marks the line as finished if it is destroyed
+    // or has completely left the console.
+    if (lineLength == 0 ||
+        currentY >= consoleHeight + lineLength - 1)
+    {
+        finished = true;
+    }
+}
