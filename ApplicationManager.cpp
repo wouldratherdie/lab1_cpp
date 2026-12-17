@@ -160,6 +160,48 @@ bool ApplicationManager::readInteractiveSettings(Settings& settings) const
         std::cout << "Enter Y or N.\n";
     }
 
+    // Reads and validates the explosion probability.
+    while (true)
+    {
+        std::cout << "Enter explosion probability (1-1000): ";
+
+        if (!std::getline(std::cin, input))
+            return false;
+
+        if (parseInteger(input, 1, 1000, settings.explosionProbability))
+            break;
+
+        std::cout << "Invalid probability. Try again.\n";
+    }
+
+    while (true)
+    {
+        std::cout << "Enter minimum explosion radius (1-10): ";
+
+        if (!std::getline(std::cin, input))
+            return false;
+
+        if (parseInteger(input, 1, 10, settings.minExplosionRadius))
+            break;
+
+        std::cout << "Invalid radius. Try again.\n";
+    }
+
+    while (true)
+    {
+        std::cout << "Enter maximum explosion radius ("
+            << settings.minExplosionRadius << "-10): ";
+
+        if (!std::getline(std::cin, input))
+            return false;
+
+        if (parseInteger(input, settings.minExplosionRadius,
+            10, settings.maxExplosionRadius))
+            break;
+
+        std::cout << "Invalid radius. Try again.\n";
+    }
+
     return true;
 }
 
@@ -168,7 +210,7 @@ bool ApplicationManager::parseCommandLine(
     char* arguments[],
     Settings& settings) const
 {
-    if (argumentCount != 5)
+    if (argumentCount != 8)
         return false;
 
     if (!parseInteger(arguments[1], 1, 30, settings.frequency))
@@ -194,6 +236,18 @@ bool ApplicationManager::parseCommandLine(
 
     settings.epilepsyMode = (mode == 'Y');
 
+    if (!parseInteger(arguments[5], 1, 1000,
+        settings.explosionProbability))
+        return false;
+
+    if (!parseInteger(arguments[6], 1, 10,
+        settings.minExplosionRadius))
+        return false;
+
+    if (!parseInteger(arguments[7], settings.minExplosionRadius,
+        10, settings.maxExplosionRadius))
+        return false;
+
     return true;
 }
 
@@ -202,15 +256,19 @@ void ApplicationManager::showHelp()
     std::cout
         << "Matrix - Command Line Help\n\n"
         << "Usage:\n"
-        << "  lab1_cpp.exe <frequency> <speed> <length> <Y/N>\n\n"
+        << "  lab1_cpp.exe <frequency> <speed> <length> "
+        << "<Y/N> <probability> <minRadius> <maxRadius>\n\n"
         << "Parameters:\n"
-        << "  frequency - Line frequency (1-30)\n"
-        << "  speed  - Line speed (1-30)\n"
-        << "  length - Line length (1-30)\n"
-        << "  Y/N    - Enable or disable epilepsy mode\n\n"
+        << "  frequency   - Line frequency (1-30)\n"
+        << "  speed       - Line speed (1-30)\n"
+        << "  length      - Line length (1-30)\n"
+        << "  Y/N         - Enable or disable epilepsy mode\n"
+        << "  probability - Explosion probability (1-1000)\n"
+        << "  minRadius   - Minimum explosion radius (1-10)\n"
+        << "  maxRadius   - Maximum explosion radius (minRadius-10)\n\n"
         << "Examples:\n"
-        << "  lab1_cpp.exe 3 23 8 Y\n"
-        << "  lab1_cpp.exe 5 10 15 N\n\n"
+        << "  lab1_cpp.exe 3 23 8 Y 500 1 5\n"
+        << "  lab1_cpp.exe 5 10 15 N 100 2 10\n\n"
         << "Help:\n"
         << "  lab1_cpp.exe --help\n"
         << "  lab1_cpp.exe /?\n";

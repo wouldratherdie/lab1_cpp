@@ -17,6 +17,12 @@ private:
         int speed;
         int lineLength;
         bool epilepsyMode;
+
+        int explosionProbability;
+
+        int minExplosionRadius;
+
+        int maxExplosionRadius;
     };
 
     // Reads settings interactively.
