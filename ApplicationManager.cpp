@@ -376,12 +376,6 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             return true;
         };
 
-    // Erases a figure.
-    const auto eraseFigure = [](const Figure& figure)
-        {
-            return figure.erase();
-        };
-
     // Draws a figure.
     const auto drawFigure = [](const Figure& figure)
         {
@@ -443,13 +437,6 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         // Updates figures only when an event is due.
         if (lineStepDue || explosionStepDue)
         {
-            // Erases previous positions of all figures.
-            if (!processFigures(eraseFigure))
-            {
-                animationSucceeded = false;
-                break;
-            }
-
             // Advances explosions independently of line movement.
             for (auto& activeExplosion : explosions)
             {
@@ -526,8 +513,10 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 nextLineStep += stepDuration;
             }
 
-            // Draws all active figures.
-            if (!processFigures(drawFigure))
+            // Prepares and displays the completed animation frame.
+            if (!ConsoleUtils::beginFrame(windowWidth, windowHeight) ||
+                !processFigures(drawFigure) ||
+                !ConsoleUtils::presentFrame())
             {
                 animationSucceeded = false;
                 break;

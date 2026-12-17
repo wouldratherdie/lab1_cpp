@@ -21,6 +21,12 @@ public:
     // Returns the visible console dimensions.
     static bool getWindowSize(int& width, int& height);
 
+    // Prepares an empty frame buffer.
+    static bool beginFrame(int width, int height);
+
+    // Displays the completed frame.
+    static bool presentFrame();
+
     // Draws a symbol at the specified position.
     static bool drawSymbol(int x, int y, const Symbol& symbol);
 
