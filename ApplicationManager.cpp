@@ -1,6 +1,7 @@
 #include "ApplicationManager.h"
 #include "Line.h"
 #include "ConsoleUtils.h"
+#include "Explosion.h"
 
 #include <array>
 #include <chrono>
@@ -301,8 +302,22 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         0, windowWidth - 1
     );
 
+    // Determines whether a line explodes.
+    std::uniform_int_distribution<int> probabilityDistribution(
+        1, 1000
+    );
+
+    // Generates a random final explosion radius.
+    std::uniform_int_distribution<int> radiusDistribution(
+        settings.minExplosionRadius,
+        settings.maxExplosionRadius
+    );
+
     // Stores all currently active lines.
     std::vector<std::unique_ptr<Line>> lines;
+
+    // Stores all currently active explosions.
+    std::vector<std::unique_ptr<Explosion>> explosions;
 
     // Determines how often each line moves.
     const auto stepDuration =
@@ -315,7 +330,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
     // Stores the scheduled appearance times for one second.
     std::vector<Clock::time_point> spawnTimes;
 
-    // Generates random appearance moments from 0 to 1000 milliseconds.
+    // Generates random appearance moments.
     std::uniform_int_distribution<int> spawnDelayDistribution(0, 1000);
 
     auto scheduleStart = Clock::now();
@@ -338,22 +353,31 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             std::sort(spawnTimes.begin(), spawnTimes.end());
         };
 
-    // Generates the initial schedule.
+    // Erases a figure.
+    const auto eraseFigure = [](const auto& figure)
+        {
+            return figure->erase();
+        };
+
+    // Draws a figure.
+    const auto drawFigure = [](const auto& figure)
+        {
+            return figure->draw();
+        };
+
     generateSpawnSchedule();
 
     std::size_t nextSpawnIndex = 0;
 
-    // Indicates whether the animation is running without errors.
     bool animationSucceeded = true;
 
     while (!_kbhit())
     {
         const auto currentTime = Clock::now();
 
-        // Processes all scheduled lines whose appearance time has arrived.
+        // Processes scheduled line appearances.
         while (true)
         {
-            // Starts a new one-second scheduling period.
             if (nextSpawnIndex == spawnTimes.size())
             {
                 scheduleStart += std::chrono::seconds(1);
@@ -361,11 +385,9 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 nextSpawnIndex = 0;
             }
 
-            // Waits until the next scheduled appearance moment.
             if (currentTime < spawnTimes[nextSpawnIndex])
                 break;
 
-            // Creates a new line.
             int xPosition = xDistribution(generator);
 
             SymbolColor color = selectLineColor(
@@ -382,29 +404,69 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             ++nextSpawnIndex;
         }
 
-        // Advances and redraws all active lines.
+        // Updates all active figures.
         if (currentTime >= nextStep)
         {
-            // Erases the previous positions of all lines.
-            for (const auto& line : lines)
+            // Erases previous positions of all figures.
+            if (!std::all_of(lines.begin(), lines.end(), eraseFigure) ||
+                !std::all_of(explosions.begin(), explosions.end(),
+                    eraseFigure))
             {
-                if (!line->erase())
-                {
-                    animationSucceeded = false;
-                    break;
-                }
+                animationSucceeded = false;
+                break;
             }
 
-            if (!animationSucceeded)
-                break;
+            // Advances existing explosions.
+            for (const auto& explosion : explosions)
+            {
+                explosion->advance();
+            }
 
-            // Advances all active lines.
+            // Removes finished explosions.
+            explosions.erase(
+                std::remove_if(
+                    explosions.begin(),
+                    explosions.end(),
+                    [](const std::unique_ptr<Explosion>& explosion)
+                    {
+                        return explosion->isFinished();
+                    }
+                ),
+                explosions.end()
+            );
+
+            // Advances lines and creates new explosions.
             for (const auto& line : lines)
             {
                 line->advance();
+
+                if (line->isFinished())
+                    continue;
+
+                // Checks the explosion probability.
+                if (probabilityDistribution(generator) <=
+                    settings.explosionProbability)
+                {
+                    int explosionRadius =
+                        radiusDistribution(generator);
+
+                    // Creates an explosion at the line head.
+                    explosions.push_back(
+                        std::make_unique<Explosion>(
+                            line->getHeadX(),
+                            line->getHeadY(),
+                            explosionRadius,
+                            windowWidth,
+                            windowHeight
+                        )
+                    );
+
+                    // Reduces the line length.
+                    line->shrink();
+                }
             }
 
-            // Removes lines that have completely left the screen.
+            // Removes finished lines.
             lines.erase(
                 std::remove_if(
                     lines.begin(),
@@ -417,18 +479,14 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 lines.end()
             );
 
-            // Draws lines at their new positions.
-            for (const auto& line : lines)
+            // Draws all active figures.
+            if (!std::all_of(lines.begin(), lines.end(), drawFigure) ||
+                !std::all_of(explosions.begin(), explosions.end(),
+                    drawFigure))
             {
-                if (!line->draw())
-                {
-                    animationSucceeded = false;
-                    break;
-                }
-            }
-
-            if (!animationSucceeded)
+                animationSucceeded = false;
                 break;
+            }
 
             nextStep += stepDuration;
         }
@@ -449,8 +507,9 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
     if (_kbhit())
         _getch();
 
-    // Releases all remaining lines.
+    // Releases all remaining figures.
     lines.clear();
+    explosions.clear();
 
     ConsoleUtils::clearScreen();
     ConsoleUtils::setTextColor(SymbolColor::Green);
