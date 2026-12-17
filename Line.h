@@ -1,9 +1,12 @@
 #pragma once
 
+#include "Figure.h"
 #include "Symbol.h"
 
+#include <deque>
+
 // Represents a vertical moving line.
-class Line
+class Line : public Figure
 {
 public:
     // Creates a line with the specified parameters.
@@ -13,18 +16,28 @@ public:
     // Performs one movement step.
     void advance();
 
+    // Draws the line.
+    bool draw() const override;
+
+    // Erases the line.
+    bool erase() const override;
+
     // Checks whether the line has left the screen.
     bool isFinished() const;
 
 private:
-    // Generates a random printable character.
     static char generateRandomCharacter();
+
+    // Returns the current tail position.
+    int getTailY() const;
 
     int xPosition;
     int lineLength;
     int consoleHeight;
     int currentY;
-
     SymbolColor lineColor;
     bool finished;
+
+    // Stores the symbols of the line.
+    std::deque<Symbol> symbols;
 };

@@ -72,7 +72,7 @@ int ApplicationManager::run(int argumentCount, char* arguments[])
 
     if (!runAnimation(settings))
     {
-        std::cerr << "Unable to initialize console animation.\n";
+        std::cerr << "Unable to run console animation.\n";
         return 1;
     }
 
@@ -168,12 +168,14 @@ bool ApplicationManager::readInteractiveSettings(Settings& settings) const
         if (!std::getline(std::cin, input))
             return false;
 
-        if (parseInteger(input, 1, 1000, settings.explosionProbability))
+        if (parseInteger(input, 1, 1000,
+            settings.explosionProbability))
             break;
 
         std::cout << "Invalid probability. Try again.\n";
     }
 
+    // Reads and validates the minimum explosion radius.
     while (true)
     {
         std::cout << "Enter minimum explosion radius (1-10): ";
@@ -187,6 +189,7 @@ bool ApplicationManager::readInteractiveSettings(Settings& settings) const
         std::cout << "Invalid radius. Try again.\n";
     }
 
+    // Reads and validates the maximum explosion radius.
     while (true)
     {
         std::cout << "Enter maximum explosion radius ("
@@ -274,7 +277,6 @@ void ApplicationManager::showHelp()
         << "  lab1_cpp.exe /?\n";
 }
 
-
 bool ApplicationManager::runAnimation(const Settings& settings) const
 {
     int windowWidth = 0;
@@ -307,7 +309,6 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             std::chrono::duration<double>(1.0 / settings.speed)
         );
-
 
     using Clock = std::chrono::steady_clock;
 
@@ -342,7 +343,8 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
 
     std::size_t nextSpawnIndex = 0;
 
-
+    // Indicates whether the animation is running without errors.
+    bool animationSucceeded = true;
 
     while (!_kbhit())
     {
@@ -380,9 +382,23 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
             ++nextSpawnIndex;
         }
 
-        // Advances all active lines according to the movement speed.
+        // Advances and redraws all active lines.
         if (currentTime >= nextStep)
         {
+            // Erases the previous positions of all lines.
+            for (const auto& line : lines)
+            {
+                if (!line->erase())
+                {
+                    animationSucceeded = false;
+                    break;
+                }
+            }
+
+            if (!animationSucceeded)
+                break;
+
+            // Advances all active lines.
             for (const auto& line : lines)
             {
                 line->advance();
@@ -401,6 +417,19 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 lines.end()
             );
 
+            // Draws lines at their new positions.
+            for (const auto& line : lines)
+            {
+                if (!line->draw())
+                {
+                    animationSucceeded = false;
+                    break;
+                }
+            }
+
+            if (!animationSucceeded)
+                break;
+
             nextStep += stepDuration;
         }
 
@@ -417,8 +446,8 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         );
     }
 
-
-    _getch();
+    if (_kbhit())
+        _getch();
 
     // Releases all remaining lines.
     lines.clear();
@@ -429,5 +458,5 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
 
     std::cout << "Animation stopped.\n";
 
-    return true;
+    return animationSucceeded;
 }

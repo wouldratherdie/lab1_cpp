@@ -148,6 +148,7 @@
   <ItemGroup>
     <ClInclude Include="ApplicationManager.h" />
     <ClInclude Include="ConsoleUtils.h" />
+    <ClInclude Include="Figure.h" />
     <ClInclude Include="Line.h" />
     <ClInclude Include="Symbol.h" />
   </ItemGroup>

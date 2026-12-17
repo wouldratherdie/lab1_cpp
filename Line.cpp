@@ -4,6 +4,7 @@
 #include <random>
 #include <stdexcept>
 #include <string>
+#include <cstddef>
 
 // Initializes the line parameters.
 Line::Line(int initialX, int requestedLength,
@@ -40,30 +41,57 @@ void Line::advance()
 
     ++currentY;
 
-    if (currentY < consoleHeight)
-    {
-        Symbol symbol(generateRandomCharacter(), lineColor);
+    // Adds a new symbol to the head of the line.
+    symbols.emplace_back(generateRandomCharacter(), lineColor);
 
-        if (!ConsoleUtils::drawSymbol(xPosition, currentY, symbol))
-        {
-            finished = true;
-            return;
-        }
-    }
-
-    const int tailY = currentY - lineLength;
-
-    if (tailY >= 0 && tailY < consoleHeight)
-    {
-        if (!ConsoleUtils::eraseCharacter(xPosition, tailY))
-        {
-            finished = true;
-            return;
-        }
-    }
+    // Removes the oldest symbol if the line is too long.
+    if (symbols.size() > static_cast<std::size_t>(lineLength))
+        symbols.pop_front();
 
     if (currentY >= consoleHeight + lineLength - 1)
         finished = true;
+}
+
+int Line::getTailY() const
+{
+    return currentY - static_cast<int>(symbols.size()) + 1;
+}
+
+bool Line::draw() const
+{
+    const int tailY = getTailY();
+
+    for (std::size_t index = 0; index < symbols.size(); ++index)
+    {
+        int yPosition = tailY + static_cast<int>(index);
+
+        if (yPosition >= 0 && yPosition < consoleHeight)
+        {
+            if (!ConsoleUtils::drawSymbol(
+                xPosition, yPosition, symbols[index]))
+                return false;
+        }
+    }
+
+    return true;
+}
+
+bool Line::erase() const
+{
+    const int tailY = getTailY();
+
+    for (std::size_t index = 0; index < symbols.size(); ++index)
+    {
+        int yPosition = tailY + static_cast<int>(index);
+
+        if (yPosition >= 0 && yPosition < consoleHeight)
+        {
+            if (!ConsoleUtils::eraseCharacter(xPosition, yPosition))
+                return false;
+        }
+    }
+
+    return true;
 }
 
 bool Line::isFinished() const
