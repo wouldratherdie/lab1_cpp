@@ -1,4 +1,5 @@
 #include "ConsoleUtils.h"
+#include "ArrayList.h"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -6,14 +7,13 @@
 
 #include <Windows.h>
 #include <climits>
-#include <vector>
 #include <cstddef>
 #include <algorithm>
 
 namespace
 {
     // Stores the prepared console frame.
-    std::vector<CHAR_INFO> frameBuffer;
+    ArrayList<CHAR_INFO> frameBuffer;
 
     // Stores the frame dimensions.
     int frameWidth = 0;
