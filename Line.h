@@ -3,7 +3,7 @@
 #include "Figure.h"
 #include "Symbol.h"
 
-#include <deque>
+#include "LinkedList.h"
 
 // Represents a vertical moving line.
 class Line : public Figure
@@ -13,7 +13,7 @@ public:
     Line(int initialX, int requestedLength,
         int windowHeight, SymbolColor initialColor);
 
-    // Performs one movement step.
+    // Performs one movement step.А
     void advance();
 
     // Draws the line.
@@ -49,5 +49,5 @@ private:
     bool finished;
 
     // Stores the symbols of the line.
-    std::deque<Symbol> symbols;
+    LinkedList<Symbol> symbols;
 };
