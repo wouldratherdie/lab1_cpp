@@ -3,8 +3,9 @@
 #include "ConsoleUtils.h"
 #include "Explosion.h"
 #include "LinkedList.h"
+#include "ArrayList.h"
 
-#include <array>
+#include <iterator>
 #include <chrono>
 #include <conio.h>
 #include <memory>
@@ -14,7 +15,6 @@
 #include <sstream>
 #include <cctype>
 #include <algorithm>
-#include <vector>
 #include <cstddef>
 
 namespace
@@ -27,7 +27,7 @@ namespace
         if (!epilepsyMode)
             return SymbolColor::Green;
 
-        static const std::array<SymbolColor, 7> colors =
+        static const SymbolColor colors[] =
         {
             SymbolColor::Green,
             SymbolColor::Blue,
@@ -39,7 +39,7 @@ namespace
         };
 
         std::uniform_int_distribution<int> distribution(
-            0, static_cast<int>(colors.size()) - 1
+            0, static_cast<int>(std::size(colors)) - 1
         );
 
         return colors[distribution(generator)];
@@ -298,12 +298,14 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         return false;
 
     using Clock = std::chrono::steady_clock;
+    using MillisecondTimePoint =
+        std::chrono::time_point<Clock, std::chrono::milliseconds>;
 
     // Stores an explosion and its next expansion time.
     struct ActiveExplosion
     {
         std::unique_ptr<Explosion> explosion;
-        Clock::time_point nextStep;
+        MillisecondTimePoint nextStep;
     };
 
     std::mt19937 generator(std::random_device{}());
@@ -323,7 +325,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
 
     // Stores active lines and explosions.
     LinkedList<std::unique_ptr<Line>> lines;
-    std::vector<ActiveExplosion> explosions;
+    ArrayList<ActiveExplosion> explosions;
 
     // Determines the line movement interval.
     const auto stepDuration =
@@ -335,12 +337,14 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
     const auto explosionStepDuration =
         std::chrono::milliseconds(500);
 
-    std::vector<Clock::time_point> spawnTimes;
+    ArrayList<MillisecondTimePoint> spawnTimes;
 
     std::uniform_int_distribution<int> spawnDelayDistribution(0, 1000);
 
-    auto scheduleStart = Clock::now();
-    auto nextLineStep = scheduleStart;
+    auto scheduleStart = std::chrono::time_point_cast<
+        std::chrono::milliseconds>(Clock::now());
+
+    Clock::time_point nextLineStep = scheduleStart;
 
     // Generates the appearance schedule for one second.
     auto generateSpawnSchedule = [&]()
@@ -353,7 +357,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                     spawnDelayDistribution(generator)
                 );
 
-                spawnTimes.push_back(scheduleStart + delay);
+                spawnTimes.add(scheduleStart + delay);
             }
 
             std::sort(spawnTimes.begin(), spawnTimes.end());
@@ -396,7 +400,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         // Processes scheduled line appearances.
         while (true)
         {
-            if (nextSpawnIndex == spawnTimes.size())
+            if (nextSpawnIndex == spawnTimes.getSize())
             {
                 scheduleStart += std::chrono::seconds(1);
                 generateSpawnSchedule();
@@ -482,7 +486,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                             radiusDistribution(generator);
 
                         // Creates an explosion with its own timer.
-                        explosions.push_back({
+                        explosions.add({
                             std::make_unique<Explosion>(
                                 line->getHeadX(),
                                 line->getHeadY(),
@@ -490,7 +494,9 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                                 windowWidth,
                                 windowHeight
                             ),
-                            Clock::now() + explosionStepDuration
+                            std::chrono::time_point_cast<
+                                std::chrono::milliseconds>(Clock::now()) +
+                                explosionStepDuration
                             });
 
                         // Reduces the line length.
@@ -521,7 +527,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         }
 
         // Determines the next scheduled event.
-        auto nextEvent = std::min(
+        auto nextEvent = std::min<Clock::time_point>(
             spawnTimes[nextSpawnIndex],
             nextLineStep
         );
@@ -529,7 +535,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
         // Takes all explosion timers into account.
         for (const auto& activeExplosion : explosions)
         {
-            nextEvent = std::min(
+            nextEvent = std::min<Clock::time_point>(
                 nextEvent,
                 activeExplosion.nextStep
             );
