@@ -2,6 +2,7 @@
 #include "Line.h"
 #include "ConsoleUtils.h"
 #include "Explosion.h"
+#include "LinkedList.h"
 
 #include <array>
 #include <chrono>
@@ -321,7 +322,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
     );
 
     // Stores active lines and explosions.
-    std::vector<std::unique_ptr<Line>> lines;
+    LinkedList<std::unique_ptr<Line>> lines;
     std::vector<ActiveExplosion> explosions;
 
     // Determines the line movement interval.
@@ -411,7 +412,7 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 settings.epilepsyMode, generator
             );
 
-            lines.push_back(std::make_unique<Line>(
+            lines.add(std::make_unique<Line>(
                 xPosition,
                 settings.lineLength,
                 windowHeight,
@@ -498,17 +499,13 @@ bool ApplicationManager::runAnimation(const Settings& settings) const
                 }
 
                 // Removes finished lines.
-                lines.erase(
-                    std::remove_if(
-                        lines.begin(),
-                        lines.end(),
-                        [](const std::unique_ptr<Line>& line)
-                        {
-                            return line->isFinished();
-                        }
-                    ),
-                    lines.end()
-                );
+                for (auto iterator = lines.begin(); iterator != lines.end();)
+                {
+                    if ((*iterator)->isFinished())
+                        iterator = lines.erase(iterator);
+                    else
+                        ++iterator;
+                }
 
                 nextLineStep += stepDuration;
             }
