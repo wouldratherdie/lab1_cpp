@@ -148,6 +148,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="ApplicationManager.h" />
+    <ClInclude Include="ArrayList.h" />
     <ClInclude Include="ConsoleUtils.h" />
     <ClInclude Include="Explosion.h" />
     <ClInclude Include="Figure.h" />
