@@ -1,7 +1,7 @@
 #include "Explosion.h"
 #include "ConsoleUtils.h"
 
-#include <array>
+#include <iterator>
 #include <random>
 #include <string>
 #include <stdexcept>
@@ -39,7 +39,7 @@ void Explosion::generateParticles()
         "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
     // Stores available explosion colors.
-    static const std::array<SymbolColor, 7> colors =
+    static const SymbolColor colors[] =
     {
         SymbolColor::Green,
         SymbolColor::Blue,
@@ -56,7 +56,7 @@ void Explosion::generateParticles()
         characterDistribution(0, characters.size() - 1);
 
     std::uniform_int_distribution<std::size_t>
-        colorDistribution(0, colors.size() - 1);
+        colorDistribution(0, std::size(colors) - 1);
 
     // Generates the explosion contour.
     for (int offsetX = -currentRadius;
@@ -88,7 +88,7 @@ void Explosion::generateParticles()
             SymbolColor color =
                 colors[colorDistribution(generator)];
 
-            particles.push_back({
+            particles.add({
                 xPosition,
                 yPosition,
                 Symbol(character, color)

@@ -3,7 +3,7 @@
 #include "Figure.h"
 #include "Symbol.h"
 
-#include <vector>
+#include "ArrayList.h"
 
 // Represents a radial expanding explosion.
 class Explosion : public Figure
@@ -49,5 +49,5 @@ private:
     bool finished;
 
     // Stores the particles of the current explosion stage.
-    std::vector<Particle> particles;
+    ArrayList<Particle> particles;
 };
